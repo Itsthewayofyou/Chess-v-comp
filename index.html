@@ -3,7 +3,6 @@
 <head>
   <meta charset="UTF-8">
   <title>Chess vs Computer</title>
-  <link rel="stylesheet" href="https://unpkg.com/@chrisoakman/chessboardjs@1.0.0/dist/chessboard-1.0.0.min.css">
   <style>
     #board {
       width: 400px;
@@ -13,38 +12,39 @@
       text-align: center;
     }
   </style>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/chessboard.js/1.0.0/css/chessboard.min.css" />
 </head>
 <body>
   <h1>Chess vs Computer</h1>
   <div id="board"></div>
 
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
-  <script src="https://unpkg.com/@chrisoakman/chessboardjs@1.0.0/dist/chessboard-1.0.0.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.12.0/chess.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/chessboard.js/1.0.0/js/chessboard.min.js"></script>
   <script>
     const game = new Chess();
     const board = Chessboard('board', {
       draggable: true,
       position: 'start',
-      onDrop: onDrop
+      onDrop: handleMove
     });
 
-    function onDrop(source, target) {
+    function handleMove(source, target) {
       const move = game.move({
         from: source,
         to: target,
         promotion: 'q'
       });
 
-      if (move === null) return 'snapback';
+      if (!move) return 'snapback';
 
       setTimeout(makeRandomMove, 250);
     }
 
     function makeRandomMove() {
-      const possibleMoves = game.moves();
       if (game.game_over()) return;
 
-      const move = possibleMoves[Math.floor(Math.random() * possibleMoves.length)];
+      const moves = game.moves();
+      const move = moves[Math.floor(Math.random() * moves.length)];
       game.move(move);
       board.position(game.fen());
     }
