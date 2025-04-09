@@ -185,7 +185,7 @@ X+.
             const piece = board[row][col];
 
             if (selectedSquare) {
-                const isValidTarget = possibleMoves.some(move => move.row === row && move.col === c);
+                const isValidTarget = possibleMoves.some(move => move.row === row && move.col === col);
 
                 if (isValidTarget) {
                     movePiece(selectedSquare.row, selectedSquare.col, row, col);
