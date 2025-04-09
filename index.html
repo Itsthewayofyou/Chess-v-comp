@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>JS Chess Game</title>
+    <title>JS Chess Game (with Logging)</title>
     <style>
         body {
             font-family: sans-serif;
@@ -142,6 +142,7 @@
                     if (selectedSquare && selectedSquare.row === r && selectedSquare.col === c) {
                         square.classList.add('selected');
                     }
+                    // *** Check against the global possibleMoves for highlighting ***
                     if (possibleMoves && possibleMoves.some(move => move.row === r && move.col === c)) {
                         square.classList.add('possible-move');
                     }
@@ -159,6 +160,7 @@
             if (gameOver) return; // Final message is already set
 
              let message = `${currentPlayer === 'white' ? 'White' : 'Black'}'s Turn`;
+             // Use the *current board state* to check for check when updating message
              if (isKingInCheck(board, currentPlayer)) {
                  message += " (Check!)";
              }
@@ -169,7 +171,7 @@
          }
 
         // --- Event Handling ---
-        // *** Final version without console.log ***
+        // *** THIS FUNCTION NOW INCLUDES CONSOLE.LOG STATEMENTS ***
         function handleSquareClick(event) {
             if (gameOver || currentPlayer === 'black') return;
 
@@ -212,7 +214,9 @@
                     // If the new click was on a *different* piece of the current player, select it
                     if (piece && getPieceColor(piece) === currentPlayer && (row !== oldSelectedSquareRow || col !== oldSelectedSquareCol)) {
                          selectedSquare = { row, col };
-                         possibleMoves = getLegalMoves(board, currentPlayer, row, col); // Recalculate moves
+                         // *** Recalculate and log moves for the NEW piece ***
+                         possibleMoves = getLegalMoves(board, currentPlayer, row, col);
+                         console.log(`Re-selected ${piece} at ${row},${col}. Possible moves:`, JSON.stringify(possibleMoves)); // CONSOLE LOG 1
                          renderBoard(); // Render again to show new selection/moves
                     }
                     // If clicked an empty square or opponent piece (invalid target), it remains deselected.
@@ -222,7 +226,10 @@
                 // --- Code for handling first click (selecting a piece) ---
                 if (piece && getPieceColor(piece) === currentPlayer) {
                     selectedSquare = { row, col };
+                    // *** Calculate and log moves for the selected piece ***
                     possibleMoves = getLegalMoves(board, currentPlayer, row, col); // Get moves for this piece only
+                    console.log(`Selected ${piece} at ${row},${col}. Possible moves:`, JSON.stringify(possibleMoves)); // CONSOLE LOG 2
+
                     renderBoard(); // Re-render to show selection and possible moves
                     updateStatusMessage();
                 }
@@ -482,12 +489,12 @@
                 case 'p': // Pawn
                     const direction = color === 'white' ? -1 : 1;
                     const startRowPawn = color === 'white' ? 6 : 1;
-                    //const endRowPawn = color === 'white' ? 0 : 7; // Not needed here
+                    const endRowPawn = color === 'white' ? 0 : 7;
 
                     // --- Pawn Forward Movement ---
                     const oneStepRow = row + direction;
                     if (oneStepRow >= 0 && oneStepRow < 8 && !targetBoard[oneStepRow][col]) {
-                         // Add forward 1 if not just checking attacks
+                        // Add forward 1 if not just checking attacks (promotion is irrelevant for attacks)
                          if (!forAttackCheck) {
                             addMove(oneStepRow, col);
                          }
@@ -513,15 +520,19 @@
                              if (!forAttackCheck && enPassantTargetSquare &&
                                  captureRow === enPassantTargetSquare.row &&
                                  captureCol === enPassantTargetSquare.col) {
+                                 // The piece being captured en passant is NOT on this square,
+                                 // but this square IS the valid destination for the EP capture.
                                  addMove(captureRow, captureCol);
                              }
                              // If only checking attacks, we still need to know if a pawn *could* attack diagonally
                              if (forAttackCheck) {
-                                 // Add potential attack square regardless of content (empty, own, opponent)
-                                 moves.push({row: captureRow, col: captureCol});
+                                 // An empty square or own piece doesn't block pawn's attack vector
+                                 // Only check if the square is on the board
+                                 addMove(captureRow, captureCol); // Add potential attack square regardless of content
                              }
                         }
                     });
+                    // Promotion is handled by movePiece, not generated as a separate move type here
                     break; // End Pawn
 
                  case 'r': // Rook
@@ -561,14 +572,14 @@
                         const baseRow = row; // King's current row
 
                          // Check using global castlingRights and the provided targetBoard state
-                         // Also need to ensure king is NOT currently in check before allowing castling generation
+                        // Also need to ensure king is NOT currently in check
                          if (!isKingInCheck(targetBoard, color)) {
                             // Kingside Castling (O-O)
                              if (castlingRights[kingSideKey] &&
                                  !targetBoard[baseRow][col + 1] && // f1/f8 empty
                                  !targetBoard[baseRow][col + 2] && // g1/g8 empty
                                  !isSquareAttacked(targetBoard, baseRow, col + 1, color === 'white' ? 'black' : 'white') && // Not passing through check
-                                 !isSquareAttacked(targetBoard, baseRow, col + 2, color === 'white' ? 'black' : 'white')) { // Not ending in check
+                                 !isSquareAttacked(targetBoard, baseRow, col + 2, color === 'white' ? 'black' : 'white')) { // Not ending in check (redundant check later, but good practice)
                                  addMove(baseRow, col + 2); // Add move to g1/g8
                              }
                              // Queenside Castling (O-O-O)
@@ -584,20 +595,15 @@
                     }
                     break; // End King
             }
-             // For attack checks, pawn logic is different. Filter moves if needed.
+             // Filter out invalid attack vectors for pawn attack check
              if (forAttackCheck && pieceType === 'p') {
-                  // For attack generation, pawns ONLY attack diagonally forward.
-                  // We added all potential diagonal squares earlier, now filter based on validity for attack map.
-                  const attackMoves = [];
-                  [-1, 1].forEach(cd => {
-                      const captureRow = row + direction;
-                      const captureCol = col + cd;
-                      if (captureRow >= 0 && captureRow < 8 && captureCol >= 0 && captureCol < 8) {
-                           // Pawns attack the square diagonally in front of them, regardless of what's there.
-                           attackMoves.push({ row: captureRow, col: captureCol });
-                      }
-                  });
-                  return attackMoves;
+                 const filteredMoves = moves.filter(move => {
+                     // Only keep diagonal moves that are on the board for attack checks
+                     return move.col !== col && // Must be diagonal
+                            move.row >= 0 && move.row < 8 &&
+                            move.col >= 0 && move.col < 8;
+                 });
+                 return filteredMoves;
              }
 
             return moves; // Returns array of {row, col} destinations
