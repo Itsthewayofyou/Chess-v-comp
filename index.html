@@ -525,7 +525,7 @@ X+.
                          if (castlingRights[kingSideKey] && !targetBoard[baseRow][5] && !targetBoard[baseRow][6] &&
                              !isSquareAttacked(targetBoard, baseRow, 5, color === 'white' ? 'black' : 'white') && // Square passed through
                              !isSquareAttacked(targetBoard, baseRow, 6, color === 'white' ? 'black' : 'white')) { // Final square
-                             addMove(baseRow, 6); // King moves to g1/g8
+                             addMove(baseRow, 6); // King moves to g1/g8                                        } //
                          }
                          // Queenside Castling
                          if (castlingRights[queenSideKey] && !targetBoard[baseRow][1] && !targetBoard[baseRow][2] && !targetBoard[baseRow][3] &&
