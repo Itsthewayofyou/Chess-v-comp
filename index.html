@@ -1,3 +1,4 @@
+X+. 
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -519,7 +520,7 @@
                     const baseRow = color === 'white' ? 7 : 0;
 
                      // Check if king is currently in check - cannot castle out of check
-                     if (!isKingInCheck(targetBoard, color)) {
+     
                         // Kingside Castling
                          if (castlingRights[kingSideKey] && !targetBoard[baseRow][5] && !targetBoard[baseRow][6] &&
                              !isSquareAttacked(targetBoard, baseRow, 5, color === 'white' ? 'black' : 'white') && // Square passed through
@@ -531,7 +532,7 @@
                              !isSquareAttacked(targetBoard, baseRow, 2, color === 'white' ? 'black' : 'white') && // Final square
                              !isSquareAttacked(targetBoard, baseRow, 3, color === 'white' ? 'black' : 'white')) { // Square passed through
                              addMove(baseRow, 2); // King moves to c1/c8
-                         }
+                         
                      }
                     break;
             }
