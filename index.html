@@ -1,4 +1,3 @@
-X+. 
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -99,11 +98,7 @@ X+.
         let possibleMoves;
         let gameOver;
         let kingInCheckSquare; // { row: r, col: c } or null
-
-        // Castling Rights
         let castlingRights; // { K: bool, Q: bool, k: bool, q: bool }
-
-        // En Passant Target Square
         let enPassantTargetSquare; // { row: r, col: c } or null
 
         // --- Initialization ---
@@ -114,7 +109,7 @@ X+.
             possibleMoves = [];
             gameOver = false;
             kingInCheckSquare = null;
-            castlingRights = { K: true, Q: true, k: true, q: true }; // White Kingside, White Queenside, Black Kingside, Black Queenside
+            castlingRights = { K: true, Q: true, k: true, q: true };
             enPassantTargetSquare = null;
             renderBoard();
             updateStatusMessage();
@@ -147,7 +142,7 @@ X+.
                     if (selectedSquare && selectedSquare.row === r && selectedSquare.col === c) {
                         square.classList.add('selected');
                     }
-                    if (possibleMoves.some(move => move.row === r && move.col === c)) {
+                    if (possibleMoves && possibleMoves.some(move => move.row === r && move.col === c)) {
                         square.classList.add('possible-move');
                     }
                     if (kingInCheckSquare && kingInCheckSquare.row === r && kingInCheckSquare.col === c) {
@@ -174,6 +169,7 @@ X+.
          }
 
         // --- Event Handling ---
+        // *** Final version without console.log ***
         function handleSquareClick(event) {
             if (gameOver || currentPlayer === 'black') return;
 
@@ -185,12 +181,15 @@ X+.
             const piece = board[row][col];
 
             if (selectedSquare) {
+                // --- Code for handling second click (move attempt) ---
+                 // Check if the clicked square is in the globally stored possibleMoves
                 const isValidTarget = possibleMoves.some(move => move.row === row && move.col === col);
 
                 if (isValidTarget) {
+                    // Move the piece
                     movePiece(selectedSquare.row, selectedSquare.col, row, col);
                     selectedSquare = null;
-                    possibleMoves = [];
+                    possibleMoves = []; // Clear moves after successful move
                     currentPlayer = 'black';
                     checkGameOver(); // Check if player's move ended the game
                     renderBoard();   // Render board immediately after player move
@@ -199,35 +198,45 @@ X+.
                     if (!gameOver) {
                         setTimeout(computerMove, 500); // AI takes turn
                     }
+
                 } else {
-                    // Clicked invalid square or own piece again
+                    // --- Handling click on invalid square or another piece when already selected ---
+                    const oldSelectedSquareRow = selectedSquare.row; // Store old selection details
+                    const oldSelectedSquareCol = selectedSquare.col;
+
+                    // Deselect current piece first
                     selectedSquare = null;
-                    possibleMoves = [];
-                    // If clicked own piece, select it instead of deselecting
-                    if (piece && getPieceColor(piece) === currentPlayer) {
-                        selectedSquare = { row, col };
-                        possibleMoves = getLegalMoves(board, currentPlayer, row, col);
+                    possibleMoves = []; // Clear the global possible moves
+                    renderBoard(); // Re-render to remove old highlights (essential!)
+
+                    // If the new click was on a *different* piece of the current player, select it
+                    if (piece && getPieceColor(piece) === currentPlayer && (row !== oldSelectedSquareRow || col !== oldSelectedSquareCol)) {
+                         selectedSquare = { row, col };
+                         possibleMoves = getLegalMoves(board, currentPlayer, row, col); // Recalculate moves
+                         renderBoard(); // Render again to show new selection/moves
                     }
-                    renderBoard();
-                     updateStatusMessage();
+                    // If clicked an empty square or opponent piece (invalid target), it remains deselected.
+                    updateStatusMessage(); // Update message after selection changes
                 }
             } else {
-                // Selecting a piece
+                // --- Code for handling first click (selecting a piece) ---
                 if (piece && getPieceColor(piece) === currentPlayer) {
                     selectedSquare = { row, col };
                     possibleMoves = getLegalMoves(board, currentPlayer, row, col); // Get moves for this piece only
-                    renderBoard();
-                     updateStatusMessage();
+                    renderBoard(); // Re-render to show selection and possible moves
+                    updateStatusMessage();
                 }
             }
         }
+
 
         // --- Move Execution ---
         function movePiece(startRow, startCol, endRow, endCol) {
             const piece = board[startRow][startCol];
             const movingColor = getPieceColor(piece);
             let capturedPiece = board[endRow][endCol]; // Could be null
-            let newEnPassantTarget = null;
+            let prevEnPassantTarget = enPassantTargetSquare; // Store previous EP state
+            let prevCastlingRights = JSON.parse(JSON.stringify(castlingRights)); // Deep copy
 
             // --- Update Board ---
             board[endRow][endCol] = piece;
@@ -239,43 +248,46 @@ X+.
             if (piece === 'P' && endRow === 7) board[endRow][endCol] = 'Q';
 
             // En Passant Capture
-            if (piece?.toLowerCase() === 'p' && enPassantTargetSquare && endRow === enPassantTargetSquare.row && endCol === enPassantTargetSquare.col) {
+            if (piece?.toLowerCase() === 'p' && prevEnPassantTarget && endRow === prevEnPassantTarget.row && endCol === prevEnPassantTarget.col) {
                 const capturedPawnRow = movingColor === 'white' ? endRow + 1 : endRow - 1;
-                 capturedPiece = board[capturedPawnRow][endCol]; // Store the captured pawn for potential history/undo
+                 capturedPiece = board[capturedPawnRow][endCol];
                 board[capturedPawnRow][endCol] = null;
             }
 
-            // Set potential En Passant target for next move
-            if (piece?.toLowerCase() === 'p' && Math.abs(startRow - endRow) === 2) {
-                newEnPassantTarget = { row: (startRow + endRow) / 2, col: startCol };
-            }
-            enPassantTargetSquare = newEnPassantTarget;
+            // Set potential En Passant target for next move (ONLY after pawn double move)
+             if (piece?.toLowerCase() === 'p' && Math.abs(startRow - endRow) === 2) {
+                 enPassantTargetSquare = { row: (startRow + endRow) / 2, col: startCol };
+             } else {
+                 enPassantTargetSquare = null; // Reset EP target otherwise
+             }
+
 
              // Castling - Move the Rook
              if (piece?.toLowerCase() === 'k' && Math.abs(startCol - endCol) === 2) {
+                 const baseRow = startRow; // King's starting row
                  if (endCol === 6) { // Kingside
-                     board[startRow][5] = board[startRow][7]; // Move Rook
-                     board[startRow][7] = null;
+                     board[baseRow][5] = board[baseRow][7]; // Move Rook
+                     board[baseRow][7] = null;
                  } else if (endCol === 2) { // Queenside
-                     board[startRow][3] = board[startRow][0]; // Move Rook
-                     board[startRow][0] = null;
+                     board[baseRow][3] = board[baseRow][0]; // Move Rook
+                     board[baseRow][0] = null;
                  }
              }
 
             // --- Update Castling Rights ---
+            // King move
             if (piece === 'k') { castlingRights.k = false; castlingRights.q = false; }
             if (piece === 'K') { castlingRights.K = false; castlingRights.Q = false; }
-            if (piece === 'r' && startRow === 7 && startCol === 0) castlingRights.q = false; // White Q-side rook
-            if (piece === 'r' && startRow === 7 && startCol === 7) castlingRights.k = false; // White K-side rook
-            if (piece === 'R' && startRow === 0 && startCol === 0) castlingRights.Q = false; // Black Q-side rook
-            if (piece === 'R' && startRow === 0 && startCol === 7) castlingRights.K = false; // Black K-side rook
-             // If a rook is captured on its starting square
+            // Rook move (from starting square)
+            if (piece === 'r' && startRow === 7 && startCol === 0) castlingRights.q = false;
+            if (piece === 'r' && startRow === 7 && startCol === 7) castlingRights.k = false;
+            if (piece === 'R' && startRow === 0 && startCol === 0) castlingRights.Q = false;
+            if (piece === 'R' && startRow === 0 && startCol === 7) castlingRights.K = false;
+            // Rook capture (on target square)
             if (capturedPiece === 'r' && endRow === 7 && endCol === 0) castlingRights.q = false;
             if (capturedPiece === 'r' && endRow === 7 && endCol === 7) castlingRights.k = false;
             if (capturedPiece === 'R' && endRow === 0 && endCol === 0) castlingRights.Q = false;
             if (capturedPiece === 'R' && endRow === 0 && endCol === 7) castlingRights.K = false;
-
-
         }
 
         // --- AI Move ---
@@ -285,8 +297,9 @@ X+.
             const allLegalMoves = getAllLegalMovesForColor(board, 'black');
 
             if (allLegalMoves.length === 0) {
-                // This should have been caught by checkGameOver, but as a safeguard
-                console.error("Computer has no moves, but game not over?");
+                // checkGameOver should handle this state, but double check
+                checkGameOver(); // Ensure game over state is set
+                updateStatusMessage();
                 return;
             }
 
@@ -308,30 +321,29 @@ X+.
         }
 
         function cloneBoard(boardToClone) {
-            // Simple deep copy for 2D array of primitives/null
             return JSON.parse(JSON.stringify(boardToClone));
         }
 
-        // Checks if a square is attacked by the opponent
         function isSquareAttacked(targetBoard, row, col, attackerColor) {
-            const opponentColor = attackerColor === 'white' ? 'black' : 'white';
+            // Iterate through all squares to find attacker's pieces
             for (let r = 0; r < 8; r++) {
                 for (let c = 0; c < 8; c++) {
                     const piece = targetBoard[r][c];
                     if (piece && getPieceColor(piece) === attackerColor) {
-                        // Get POTENTIAL moves (ignore check safety for attack check)
-                        const pseudoMoves = getPseudoLegalMovesForPiece(targetBoard, r, c);
+                        // Get raw potential moves for the attacking piece (ignore check safety here)
+                        // Pass the correct board state (targetBoard) to avoid using global state
+                        const pseudoMoves = getPseudoLegalMovesForPiece(targetBoard, r, c, true); // Pass true to ignore castling/ep checks for attack map
                         if (pseudoMoves.some(move => move.row === row && move.col === col)) {
-                            return true;
+                            return true; // The square is attacked
                         }
                     }
                 }
             }
-            return false;
+            return false; // No piece of attackerColor attacks the square
         }
 
-         // Finds the coordinates of the king of the specified color
-        function findKing(targetBoard, kingColor) {
+
+         function findKing(targetBoard, kingColor) {
              const kingPiece = kingColor === 'white' ? 'k' : 'K';
              for (let r = 0; r < 8; r++) {
                  for (let c = 0; c < 8; c++) {
@@ -340,17 +352,19 @@ X+.
                      }
                  }
              }
-             return null; // Should not happen in a valid game state
+             console.error("King not found for color:", kingColor); // Add error logging
+             return null;
          }
 
         function isKingInCheck(targetBoard, kingColor) {
             const kingPos = findKing(targetBoard, kingColor);
-            if (!kingPos) return false; // King not found (error state)
+            if (!kingPos) return false; // King not on board (already logged error)
             const attackerColor = kingColor === 'white' ? 'black' : 'white';
+            // Use the provided board state (targetBoard)
             return isSquareAttacked(targetBoard, kingPos.row, kingPos.col, attackerColor);
         }
 
-        // Finds which king is in check for rendering highlight
+        // Finds which king is currently in check on the *main* board for rendering highlight
         function findKingInCheckSquare() {
              if (isKingInCheck(board, 'white')) return findKing(board, 'white');
              if (isKingInCheck(board, 'black')) return findKing(board, 'black');
@@ -360,77 +374,85 @@ X+.
 
         // --- Move Generation (The Core Logic) ---
 
-        // Gets all truly legal moves for a specific piece or all pieces of a color
-        // If startRow/startCol provided, only for that piece
+        // Gets all truly legal moves.
+        // If startRow/startCol provided, only gets moves for that piece (returns destinations only).
+        // If startRow/startCol are null, gets all moves for the color (returns {start, end} pairs).
         function getLegalMoves(targetBoard, color, startRow = null, startCol = null) {
-             const legalMoves = [];
+             const legalMoves = []; // Stores {start, end} for internal use
              const isCheckingSpecificPiece = startRow !== null && startCol !== null;
 
-             for (let r = 0; r < 8; r++) {
-                 for (let c = 0; c < 8; c++) {
-                     // Skip if checking specific piece and this isn't it
-                     if (isCheckingSpecificPiece && (r !== startRow || c !== startCol)) continue;
+             const R_MIN = isCheckingSpecificPiece ? startRow : 0;
+             const R_MAX = isCheckingSpecificPiece ? startRow : 7;
+             const C_MIN = isCheckingSpecificPiece ? startCol : 0;
+             const C_MAX = isCheckingSpecificPiece ? startCol : 7;
 
+             for (let r = R_MIN; r <= R_MAX; r++) {
+                 for (let c = C_MIN; c <= C_MAX; c++) {
                      const piece = targetBoard[r][c];
                      if (piece && getPieceColor(piece) === color) {
+                         // Pass the correct board state (targetBoard) to get pseudo moves
                          const pseudoMoves = getPseudoLegalMovesForPiece(targetBoard, r, c);
 
-                         pseudoMoves.forEach(move => {
-                             // Simulate the move
+                         pseudoMoves.forEach(move => { // move is {row, col} destination
+                             // Simulate the move on a temporary board
                              const tempBoard = cloneBoard(targetBoard);
-                             // Simulate movePiece basics (without updating global state like castlingRights)
-                              const targetPiece = tempBoard[move.row][move.col]; // Store for potential capture checks in isKingInCheck
-                              tempBoard[move.row][move.col] = tempBoard[r][c];
-                              tempBoard[r][c] = null;
+                             const movingPiece = tempBoard[r][c]; // Piece being moved
 
-                               // Simulate castling rook move for check test
-                              if (piece.toLowerCase() === 'k' && Math.abs(c - move.col) === 2) {
-                                  if (move.col === 6) { // Kingside
-                                      tempBoard[r][5] = tempBoard[r][7];
-                                      tempBoard[r][7] = null;
-                                  } else { // Queenside
-                                      tempBoard[r][3] = tempBoard[r][0];
-                                      tempBoard[r][0] = null;
-                                  }
-                              }
-                               // Simulate en passant capture for check test
-                              if (piece.toLowerCase() === 'p' && enPassantTargetSquare && move.row === enPassantTargetSquare.row && move.col === enPassantTargetSquare.col) {
-                                  const capturedPawnRow = color === 'white' ? move.row + 1 : move.row - 1;
-                                  tempBoard[capturedPawnRow][move.col] = null;
-                              }
+                             // Basic move simulation
+                             tempBoard[move.row][move.col] = movingPiece;
+                             tempBoard[r][c] = null;
 
+                             // --- Simulate special move side effects for check detection ---
+                             // Simulate castling rook move
+                             if (movingPiece?.toLowerCase() === 'k' && Math.abs(c - move.col) === 2) {
+                                 const baseRow = r;
+                                 if (move.col === 6) { // Kingside
+                                     tempBoard[baseRow][5] = tempBoard[baseRow][7];
+                                     tempBoard[baseRow][7] = null;
+                                 } else { // Queenside (move.col === 2)
+                                     tempBoard[baseRow][3] = tempBoard[baseRow][0];
+                                     tempBoard[baseRow][0] = null;
+                                 }
+                             }
+                             // Simulate en passant capture
+                             // Check against the *original* board's enPassantTargetSquare
+                             if (movingPiece?.toLowerCase() === 'p' && enPassantTargetSquare && move.row === enPassantTargetSquare.row && move.col === enPassantTargetSquare.col) {
+                                 const capturedPawnRow = color === 'white' ? move.row + 1 : move.row - 1;
+                                 tempBoard[capturedPawnRow][move.col] = null;
+                             }
+                             // --- End special move simulation ---
 
-                             // If the king of the moving color is NOT in check after the move, it's legal
+                             // If the king of the moving color is NOT in check after the simulated move
                              if (!isKingInCheck(tempBoard, color)) {
-                                 // Store the move destination - the source is r,c
                                  legalMoves.push({ start: {row: r, col: c}, end: { row: move.row, col: move.col } });
                              }
                          });
                      }
-                      // If checking specific piece, we are done after checking it
-                     if (isCheckingSpecificPiece) break;
                  }
-                  if (isCheckingSpecificPiece) break; // Break outer loop too
              }
 
-             // If getting moves for a specific piece, return only destinations
+             // Return format depends on whether a specific piece was requested
              if (isCheckingSpecificPiece) {
+                 // Return only the valid destination squares {row, col}
                  return legalMoves.map(m => m.end);
              } else {
-                 // This function variant is used internally or for AI
-                 return legalMoves; // Return full {start, end} objects
+                 // Return the full {start, end} pairs (for AI, checkmate check)
+                 return legalMoves;
              }
         }
 
-        // Helper for getLegalMoves - returns all moves for a color
+        // Helper for getLegalMoves - returns all moves for a color as {start, end} pairs
         function getAllLegalMovesForColor(targetBoard, color) {
-            return getLegalMoves(targetBoard, color, null, null); // Call without specific piece coords
+            // Call getLegalMoves without specific piece coords to get all moves
+            return getLegalMoves(targetBoard, color, null, null);
         }
 
 
         // Generates moves based *only* on piece movement rules, castling, en passant
-        // Ignores whether the move puts the king in check (that's filtered later)
-        function getPseudoLegalMovesForPiece(targetBoard, row, col) {
+        // Uses the provided targetBoard state.
+        // Ignores whether the move puts the king in check.
+        // The 'forAttackCheck' flag simplifies pawn moves (no EP/promotion) and king moves (no castling) when just mapping attacks.
+        function getPseudoLegalMovesForPiece(targetBoard, row, col, forAttackCheck = false) {
             const piece = targetBoard[row][col];
             if (!piece) return [];
 
@@ -460,99 +482,141 @@ X+.
                 case 'p': // Pawn
                     const direction = color === 'white' ? -1 : 1;
                     const startRowPawn = color === 'white' ? 6 : 1;
+                    //const endRowPawn = color === 'white' ? 0 : 7; // Not needed here
 
-                    // Forward 1
-                    if (row + direction >= 0 && row + direction < 8 && !targetBoard[row + direction][col]) {
-                        addMove(row + direction, col);
-                        // Forward 2 (initial move)
-                        if (row === startRowPawn && !targetBoard[row + 2 * direction][col]) {
-                            addMove(row + 2 * direction, col);
+                    // --- Pawn Forward Movement ---
+                    const oneStepRow = row + direction;
+                    if (oneStepRow >= 0 && oneStepRow < 8 && !targetBoard[oneStepRow][col]) {
+                         // Add forward 1 if not just checking attacks
+                         if (!forAttackCheck) {
+                            addMove(oneStepRow, col);
+                         }
+                        // Forward 2 (initial move) - only possible if forward 1 is clear
+                        const twoStepRow = row + 2 * direction;
+                        if (row === startRowPawn && !targetBoard[twoStepRow][col] && !forAttackCheck) {
+                            addMove(twoStepRow, col);
                         }
                     }
-                    // Capture diagonally
+
+                    // --- Pawn Captures (Diagonal) ---
                     [-1, 1].forEach(cd => {
                         const captureRow = row + direction;
                         const captureCol = col + cd;
                         if (captureRow >= 0 && captureRow < 8 && captureCol >= 0 && captureCol < 8) {
                             const targetPiece = targetBoard[captureRow][captureCol];
+                            // Regular diagonal capture
                             if (targetPiece && getPieceColor(targetPiece) !== color) {
                                 addMove(captureRow, captureCol);
                             }
-                            // En Passant Check
-                             if (enPassantTargetSquare && captureRow === enPassantTargetSquare.row && captureCol === enPassantTargetSquare.col) {
+                            // En Passant Capture Check - NOT needed for attack check
+                            // Check against the *global* enPassantTargetSquare state
+                             if (!forAttackCheck && enPassantTargetSquare &&
+                                 captureRow === enPassantTargetSquare.row &&
+                                 captureCol === enPassantTargetSquare.col) {
                                  addMove(captureRow, captureCol);
+                             }
+                             // If only checking attacks, we still need to know if a pawn *could* attack diagonally
+                             if (forAttackCheck) {
+                                 // Add potential attack square regardless of content (empty, own, opponent)
+                                 moves.push({row: captureRow, col: captureCol});
                              }
                         }
                     });
-                    break;
+                    break; // End Pawn
 
                  case 'r': // Rook
                  case 'b': // Bishop
                  case 'q': // Queen
                     let directions = [];
-                    if (pieceType === 'r' || pieceType === 'q') directions.push([0, 1], [0, -1], [1, 0], [-1, 0]);
-                    if (pieceType === 'b' || pieceType === 'q') directions.push([-1, -1], [-1, 1], [1, -1], [1, 1]);
+                    if (pieceType === 'r' || pieceType === 'q') directions.push([0, 1], [0, -1], [1, 0], [-1, 0]); // Horizontal/Vertical
+                    if (pieceType === 'b' || pieceType === 'q') directions.push([-1, -1], [-1, 1], [1, -1], [1, 1]); // Diagonal
 
                     directions.forEach(([dr, dc]) => {
                          for (let i = 1; ; i++) {
-                             const moveResult = addMove(row + i * dr, col + i * dc);
-                             // Stop if offboard, blocked by own piece, or after a capture
+                             const rTarget = row + i * dr;
+                             const cTarget = col + i * dc;
+                             const moveResult = addMove(rTarget, cTarget);
+                             // Stop sliding if offboard, blocked by own piece, or after a capture
                              if (moveResult !== 'empty') break;
                          }
                      });
-                    break;
+                    break; // End Rook/Bishop/Queen
 
                 case 'n': // Knight
                     [[-2, -1], [-2, 1], [-1, -2], [-1, 2], [1, -2], [1, 2], [2, -1], [2, 1]].forEach(([dr, dc]) => {
                         addMove(row + dr, col + dc);
                     });
-                    break;
+                    break; // End Knight
 
                 case 'k': // King
-                    // Basic moves
+                    // Basic 1-square moves
                     [[-1, -1], [-1, 0], [-1, 1], [0, -1], [0, 1], [1, -1], [1, 0], [1, 1]].forEach(([dr, dc]) => {
                         addMove(row + dr, col + dc);
                     });
 
-                    // Castling (add as potential moves, legality checked later)
-                    const kingSideKey = color === 'white' ? 'k' : 'K';
-                    const queenSideKey = color === 'white' ? 'q' : 'Q';
-                    const baseRow = color === 'white' ? 7 : 0;
+                    // Castling - only generate if NOT just checking attacks
+                    if (!forAttackCheck) {
+                        const kingSideKey = color === 'white' ? 'k' : 'K'; // White K-side, Black K-side
+                        const queenSideKey = color === 'white' ? 'q' : 'Q'; // White Q-side, Black Q-side
+                        const baseRow = row; // King's current row
 
-                     // Check if king is currently in check - cannot castle out of check
-     
-                        // Kingside Castling
-                         if (castlingRights[kingSideKey] && !targetBoard[baseRow][5] && !targetBoard[baseRow][6] &&
-                             !isSquareAttacked(targetBoard, baseRow, 5, color === 'white' ? 'black' : 'white') && // Square passed through
-                             !isSquareAttacked(targetBoard, baseRow, 6, color === 'white' ? 'black' : 'white')) { // Final square
-                             addMove(baseRow, 6); // King moves to g1/g8                                        } //
+                         // Check using global castlingRights and the provided targetBoard state
+                         // Also need to ensure king is NOT currently in check before allowing castling generation
+                         if (!isKingInCheck(targetBoard, color)) {
+                            // Kingside Castling (O-O)
+                             if (castlingRights[kingSideKey] &&
+                                 !targetBoard[baseRow][col + 1] && // f1/f8 empty
+                                 !targetBoard[baseRow][col + 2] && // g1/g8 empty
+                                 !isSquareAttacked(targetBoard, baseRow, col + 1, color === 'white' ? 'black' : 'white') && // Not passing through check
+                                 !isSquareAttacked(targetBoard, baseRow, col + 2, color === 'white' ? 'black' : 'white')) { // Not ending in check
+                                 addMove(baseRow, col + 2); // Add move to g1/g8
+                             }
+                             // Queenside Castling (O-O-O)
+                             if (castlingRights[queenSideKey] &&
+                                 !targetBoard[baseRow][col - 1] && // d1/d8 empty
+                                 !targetBoard[baseRow][col - 2] && // c1/c8 empty
+                                 !targetBoard[baseRow][col - 3] && // b1/b8 empty
+                                 !isSquareAttacked(targetBoard, baseRow, col - 1, color === 'white' ? 'black' : 'white') && // Not passing through check (d1/d8)
+                                 !isSquareAttacked(targetBoard, baseRow, col - 2, color === 'white' ? 'black' : 'white')) { // Not ending in check (c1/c8)
+                                 addMove(baseRow, col - 2); // Add move to c1/c8
+                             }
                          }
-                         // Queenside Castling
-                         if (castlingRights[queenSideKey] && !targetBoard[baseRow][1] && !targetBoard[baseRow][2] && !targetBoard[baseRow][3] &&
-                             !isSquareAttacked(targetBoard, baseRow, 2, color === 'white' ? 'black' : 'white') && // Final square
-                             !isSquareAttacked(targetBoard, baseRow, 3, color === 'white' ? 'black' : 'white')) { // Square passed through
-                             addMove(baseRow, 2); // King moves to c1/c8
-                         
-                     }
-                    break;
+                    }
+                    break; // End King
             }
+             // For attack checks, pawn logic is different. Filter moves if needed.
+             if (forAttackCheck && pieceType === 'p') {
+                  // For attack generation, pawns ONLY attack diagonally forward.
+                  // We added all potential diagonal squares earlier, now filter based on validity for attack map.
+                  const attackMoves = [];
+                  [-1, 1].forEach(cd => {
+                      const captureRow = row + direction;
+                      const captureCol = col + cd;
+                      if (captureRow >= 0 && captureRow < 8 && captureCol >= 0 && captureCol < 8) {
+                           // Pawns attack the square diagonally in front of them, regardless of what's there.
+                           attackMoves.push({ row: captureRow, col: captureCol });
+                      }
+                  });
+                  return attackMoves;
+             }
+
             return moves; // Returns array of {row, col} destinations
         }
 
 
         // --- Game Over Check ---
         function checkGameOver() {
-             const legalMoves = getAllLegalMovesForColor(board, currentPlayer);
+             // Check game over for the currentPlayer whose turn it is NOW
+             const legalMovesAvailable = getAllLegalMovesForColor(board, currentPlayer);
 
-             if (legalMoves.length === 0) {
+             if (legalMovesAvailable.length === 0) {
                  gameOver = true;
-                 const isInCheck = isKingInCheck(board, currentPlayer);
-                 if (isInCheck) {
+                 const kingCurrentlyInCheck = isKingInCheck(board, currentPlayer);
+                 if (kingCurrentlyInCheck) {
                      messageElement.textContent = `Checkmate! ${currentPlayer === 'white' ? 'Black' : 'White'} wins!`;
                  } else {
                      messageElement.textContent = "Stalemate! It's a draw!";
                  }
-                 // Optionally disable board interaction further here
              } else {
                  gameOver = false; // Game continues
              }
