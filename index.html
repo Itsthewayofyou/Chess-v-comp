@@ -298,25 +298,254 @@
         }
 
         // --- AI Move ---
+
+        // Piece values for position evaluation
+        const PIECE_VALUES = {
+            'p': 100, 'n': 320, 'b': 330, 'r': 500, 'q': 900, 'k': 20000,
+            'P': -100, 'N': -320, 'B': -330, 'R': -500, 'Q': -900, 'K': -20000
+        };
+
+        // Piece-square tables for positional evaluation (black's perspective, higher is better for black)
+        const PAWN_TABLE = [
+            [0,  0,  0,  0,  0,  0,  0,  0],
+            [50, 50, 50, 50, 50, 50, 50, 50],
+            [10, 10, 20, 30, 30, 20, 10, 10],
+            [5,  5, 10, 25, 25, 10,  5,  5],
+            [0,  0,  0, 20, 20,  0,  0,  0],
+            [5, -5,-10,  0,  0,-10, -5,  5],
+            [5, 10, 10,-20,-20, 10, 10,  5],
+            [0,  0,  0,  0,  0,  0,  0,  0]
+        ];
+
+        const KNIGHT_TABLE = [
+            [-50,-40,-30,-30,-30,-30,-40,-50],
+            [-40,-20,  0,  0,  0,  0,-20,-40],
+            [-30,  0, 10, 15, 15, 10,  0,-30],
+            [-30,  5, 15, 20, 20, 15,  5,-30],
+            [-30,  0, 15, 20, 20, 15,  0,-30],
+            [-30,  5, 10, 15, 15, 10,  5,-30],
+            [-40,-20,  0,  5,  5,  0,-20,-40],
+            [-50,-40,-30,-30,-30,-30,-40,-50]
+        ];
+
+        const BISHOP_TABLE = [
+            [-20,-10,-10,-10,-10,-10,-10,-20],
+            [-10,  0,  0,  0,  0,  0,  0,-10],
+            [-10,  0,  5, 10, 10,  5,  0,-10],
+            [-10,  5,  5, 10, 10,  5,  5,-10],
+            [-10,  0, 10, 10, 10, 10,  0,-10],
+            [-10, 10, 10, 10, 10, 10, 10,-10],
+            [-10,  5,  0,  0,  0,  0,  5,-10],
+            [-20,-10,-10,-10,-10,-10,-10,-20]
+        ];
+
+        const ROOK_TABLE = [
+            [0,  0,  0,  0,  0,  0,  0,  0],
+            [5, 10, 10, 10, 10, 10, 10,  5],
+            [-5,  0,  0,  0,  0,  0,  0, -5],
+            [-5,  0,  0,  0,  0,  0,  0, -5],
+            [-5,  0,  0,  0,  0,  0,  0, -5],
+            [-5,  0,  0,  0,  0,  0,  0, -5],
+            [-5,  0,  0,  0,  0,  0,  0, -5],
+            [0,  0,  0,  5,  5,  0,  0,  0]
+        ];
+
+        const QUEEN_TABLE = [
+            [-20,-10,-10, -5, -5,-10,-10,-20],
+            [-10,  0,  0,  0,  0,  0,  0,-10],
+            [-10,  0,  5,  5,  5,  5,  0,-10],
+            [-5,  0,  5,  5,  5,  5,  0, -5],
+            [0,  0,  5,  5,  5,  5,  0, -5],
+            [-10,  5,  5,  5,  5,  5,  0,-10],
+            [-10,  0,  5,  0,  0,  0,  0,-10],
+            [-20,-10,-10, -5, -5,-10,-10,-20]
+        ];
+
+        const KING_TABLE = [
+            [-30,-40,-40,-50,-50,-40,-40,-30],
+            [-30,-40,-40,-50,-50,-40,-40,-30],
+            [-30,-40,-40,-50,-50,-40,-40,-30],
+            [-30,-40,-40,-50,-50,-40,-40,-30],
+            [-20,-30,-30,-40,-40,-30,-30,-20],
+            [-10,-20,-20,-20,-20,-20,-20,-10],
+            [20, 20,  0,  0,  0,  0, 20, 20],
+            [20, 30, 10,  0,  0, 10, 30, 20]
+        ];
+
+        function getPieceSquareValue(piece, row, col) {
+            if (!piece) return 0;
+
+            const isWhite = piece === piece.toLowerCase();
+            const pieceType = piece.toLowerCase();
+
+            // For white pieces, mirror the row (they play from bottom)
+            const evalRow = isWhite ? 7 - row : row;
+
+            let table;
+            switch (pieceType) {
+                case 'p': table = PAWN_TABLE; break;
+                case 'n': table = KNIGHT_TABLE; break;
+                case 'b': table = BISHOP_TABLE; break;
+                case 'r': table = ROOK_TABLE; break;
+                case 'q': table = QUEEN_TABLE; break;
+                case 'k': table = KING_TABLE; break;
+                default: return 0;
+            }
+
+            const value = table[evalRow][col];
+            return isWhite ? -value : value; // Negative for white, positive for black
+        }
+
+        function evaluatePosition(boardState) {
+            let score = 0;
+
+            // Material and positional evaluation
+            for (let r = 0; r < 8; r++) {
+                for (let c = 0; c < 8; c++) {
+                    const piece = boardState[r][c];
+                    if (piece) {
+                        score += PIECE_VALUES[piece];
+                        score += getPieceSquareValue(piece, r, c);
+                    }
+                }
+            }
+
+            // Bonus for mobility (number of legal moves)
+            const blackMoves = getAllLegalMovesForColor(boardState, 'black').length;
+            const whiteMoves = getAllLegalMovesForColor(boardState, 'white').length;
+            score += (blackMoves - whiteMoves) * 10;
+
+            return score; // Positive score favors black, negative favors white
+        }
+
+        function simulateMove(boardState, move, currentCastlingRights, currentEnPassantTarget) {
+            const newBoard = cloneBoard(boardState);
+            const piece = newBoard[move.start.row][move.start.col];
+            const movingColor = getPieceColor(piece);
+
+            // Make the move
+            newBoard[move.end.row][move.end.col] = piece;
+            newBoard[move.start.row][move.start.col] = null;
+
+            // Handle pawn promotion
+            if (piece === 'p' && move.end.row === 0) newBoard[move.end.row][move.end.col] = 'q';
+            if (piece === 'P' && move.end.row === 7) newBoard[move.end.row][move.end.col] = 'Q';
+
+            // Handle en passant capture
+            if (piece?.toLowerCase() === 'p' && currentEnPassantTarget &&
+                move.end.row === currentEnPassantTarget.row && move.end.col === currentEnPassantTarget.col) {
+                const capturedPawnRow = movingColor === 'white' ? move.end.row + 1 : move.end.row - 1;
+                newBoard[capturedPawnRow][move.end.col] = null;
+            }
+
+            // Handle castling
+            if (piece?.toLowerCase() === 'k' && Math.abs(move.start.col - move.end.col) === 2) {
+                const baseRow = move.start.row;
+                if (move.end.col === 6) { // Kingside
+                    newBoard[baseRow][5] = newBoard[baseRow][7];
+                    newBoard[baseRow][7] = null;
+                } else if (move.end.col === 2) { // Queenside
+                    newBoard[baseRow][3] = newBoard[baseRow][0];
+                    newBoard[baseRow][0] = null;
+                }
+            }
+
+            return newBoard;
+        }
+
+        function minimax(boardState, depth, alpha, beta, isMaximizing, currentCastlingRights, currentEnPassantTarget) {
+            // Base case: depth 0 or game over
+            if (depth === 0) {
+                return evaluatePosition(boardState);
+            }
+
+            const color = isMaximizing ? 'black' : 'white';
+            const moves = getAllLegalMovesForColor(boardState, color);
+
+            // Checkmate or stalemate
+            if (moves.length === 0) {
+                if (isKingInCheck(boardState, color)) {
+                    return isMaximizing ? -50000 : 50000; // Checkmate
+                }
+                return 0; // Stalemate
+            }
+
+            if (isMaximizing) {
+                let maxEval = -Infinity;
+                for (const move of moves) {
+                    const newBoard = simulateMove(boardState, move, currentCastlingRights, currentEnPassantTarget);
+                    const evaluation = minimax(newBoard, depth - 1, alpha, beta, false, currentCastlingRights, currentEnPassantTarget);
+                    maxEval = Math.max(maxEval, evaluation);
+                    alpha = Math.max(alpha, evaluation);
+                    if (beta <= alpha) break; // Alpha-beta pruning
+                }
+                return maxEval;
+            } else {
+                let minEval = Infinity;
+                for (const move of moves) {
+                    const newBoard = simulateMove(boardState, move, currentCastlingRights, currentEnPassantTarget);
+                    const evaluation = minimax(newBoard, depth - 1, alpha, beta, true, currentCastlingRights, currentEnPassantTarget);
+                    minEval = Math.min(minEval, evaluation);
+                    beta = Math.min(beta, evaluation);
+                    if (beta <= alpha) break; // Alpha-beta pruning
+                }
+                return minEval;
+            }
+        }
+
+        function findBestMove(boardState, color, searchDepth = 3) {
+            const allLegalMoves = getAllLegalMovesForColor(boardState, color);
+
+            if (allLegalMoves.length === 0) return null;
+
+            let bestMove = null;
+            let bestValue = color === 'black' ? -Infinity : Infinity;
+
+            // Order moves: captures first (simple move ordering for better pruning)
+            allLegalMoves.sort((a, b) => {
+                const aPiece = boardState[a.end.row][a.end.col];
+                const bPiece = boardState[b.end.row][b.end.col];
+                return (bPiece ? 1 : 0) - (aPiece ? 1 : 0);
+            });
+
+            for (const move of allLegalMoves) {
+                const newBoard = simulateMove(boardState, move, castlingRights, enPassantTargetSquare);
+                const value = minimax(newBoard, searchDepth - 1, -Infinity, Infinity, color === 'white', castlingRights, enPassantTargetSquare);
+
+                if (color === 'black') {
+                    if (value > bestValue) {
+                        bestValue = value;
+                        bestMove = move;
+                    }
+                } else {
+                    if (value < bestValue) {
+                        bestValue = value;
+                        bestMove = move;
+                    }
+                }
+            }
+
+            return bestMove;
+        }
+
         function computerMove() {
             if (gameOver) return;
 
             const allLegalMoves = getAllLegalMovesForColor(board, 'black');
 
             if (allLegalMoves.length === 0) {
-                // checkGameOver should handle this state, but double check
-                checkGameOver(); // Ensure game over state is set
+                checkGameOver();
                 updateStatusMessage();
                 return;
             }
 
-            // Simple AI: Choose a random move
-            const randomMove = allLegalMoves[Math.floor(Math.random() * allLegalMoves.length)];
+            // Intelligent AI: Find best move using minimax with alpha-beta pruning
+            const bestMove = findBestMove(board, 'black', 3);
 
-            movePiece(randomMove.start.row, randomMove.start.col, randomMove.end.row, randomMove.end.col);
+            movePiece(bestMove.start.row, bestMove.start.col, bestMove.end.row, bestMove.end.col);
 
             currentPlayer = 'white';
-            checkGameOver(); // Check if computer's move ended the game
+            checkGameOver();
             renderBoard();
             updateStatusMessage();
         }
